@@ -35,37 +35,6 @@ static ArrowIpcCompressionType ParseArrowIpcCompressionType(const string& name) 
   return type;
 }
 
-bool ArrowIpcCompressionOptions::TrySetOption(const string& name, const Value& value) {
-  if (StringUtil::CIEquals(name, "compression")) {
-    type = ParseArrowIpcCompressionType(value.ToString());
-  } else if (StringUtil::CIEquals(name, "compression_level")) {
-    level = value.GetValue<int64_t>();
-    level_set = true;
-  } else {
-    return false;
-  }
-  return true;
-}
-
-void ArrowIpcCompressionOptions::Validate() const {
-  if (!level_set) {
-    return;
-  }
-  if (type == NANOARROW_IPC_COMPRESSION_TYPE_NONE) {
-    throw BinderException(
-        "COMPRESSION_LEVEL requires COMPRESSION to be set to 'zstd' or 'lz4'");
-  }
-
-  // nanoarrow checks the level too but only once the encoder exists, binding is earlier
-  int min_level;
-  int max_level;
-  NANOARROW_THROW_NOT_OK(ArrowIpcGetCompressionLevelRange(type, &min_level, &max_level));
-  if (level < min_level || level > max_level) {
-    throw BinderException("Compression level for %s must be between %d and %d",
-                          ArrowIpcCompressionTypeToString(type), min_level, max_level);
-  }
-}
-
 namespace {
 
 bool TryGetBlockCodec(ArrowIpcCompressionType type, BlockCodec& codec) {
@@ -80,6 +49,33 @@ bool TryGetBlockCodec(ArrowIpcCompressionType type, BlockCodec& codec) {
       return false;
   }
 }
+
+}  // namespace
+
+bool ArrowIpcCompressionOptions::TrySetOption(const string& name, const Value& value) {
+  if (StringUtil::CIEquals(name, "compression")) {
+    type = ParseArrowIpcCompressionType(value.ToString());
+  } else if (StringUtil::CIEquals(name, "compression_level")) {
+    level = value.GetValue<int64_t>();
+  } else {
+    return false;
+  }
+  return true;
+}
+
+void ArrowIpcCompressionOptions::Validate() const {
+  if (!level) {
+    return;
+  }
+  BlockCodec codec;
+  if (!TryGetBlockCodec(type, codec)) {
+    throw BinderException(
+        "COMPRESSION_LEVEL requires COMPRESSION to be set to 'zstd' or 'lz4'");
+  }
+  BlockCompressor::CheckLevel(codec, level);
+}
+
+namespace {
 
 ArrowErrorCode BlockDecompressAdd(ArrowIpcDecompressor* decompressor,
                                   ArrowIpcCompressionType type, ArrowBufferView src,
@@ -261,10 +257,8 @@ void SetArrowIpcEncoderCompression(ArrowIpcEncoder& encoder,
   compressor.compress_add = BlockCompressAdd;
   compressor.compress_wait = BlockCompressWait;
   compressor.release = BlockCompressRelease;
-  compressor.private_data =
-      new ParallelBlockCompressor(context, codec,
-                                  options.level_set ? NumericCast<int>(options.level)
-                                                    : BlockCompressor::DEFAULT_LEVEL);
+  compressor.private_data = new ParallelBlockCompressor(
+      context, codec, BlockCompressor::CheckLevel(codec, options.level));
   NANOARROW_THROW_NOT_OK(ArrowIpcEncoderSetCompressor(&encoder, &compressor));
 }
 
