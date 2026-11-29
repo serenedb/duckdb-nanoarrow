@@ -1,0 +1,32 @@
+# name: test/sql/read_arrow_units.test
+# description: read_arrow converts every time, timestamp and duration unit, month-day-nano intervals and run-end encoded columns, and refuses a time outside of a day and a duration past the INTERVAL range
+# group: [sql]
+
+require nanoarrow
+
+query IIIIIIIIIIIIIIII
+SELECT * FROM read_arrow('data/units/units.arrow') ORDER BY id
+----
+0	00:00:00	00:00:00	00:00:00	1970-01-01 00:00:00	1970-01-01 00:00:00	1970-01-01 00:00:00	1970-01-01 00:00:00+00	1970-01-01 00:00:00+00	1970-01-01 00:00:00+00	00:00:00	00:00:00	00:00:00	00:00:00	00:00:00	run
+1	01:01:01	01:01:01.001	01:01:01.000001	2023-11-14 22:13:20	2023-11-14 22:13:20.123	2023-11-14 22:13:20.123456789	2023-11-14 22:13:20+00	2023-11-14 22:13:20.123+00	2023-11-14 22:13:20.123456789+00	25:01:01	25:01:01.001	25:01:01.001002	25:01:01.001002	1 year 2 mons 2 days 00:00:00.000003	run
+2	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	end
+
+statement error
+SELECT t32s FROM read_arrow('data/units/overflow.arrow')
+----
+Arrow time 2147483647 is outside of a day
+
+statement error
+SELECT t32ms FROM read_arrow('data/units/overflow.arrow')
+----
+Arrow time -1 is outside of a day
+
+statement error
+SELECT t64ns FROM read_arrow('data/units/overflow.arrow')
+----
+Arrow time 86400000000001 is outside of a day
+
+statement error
+SELECT dur_s FROM read_arrow('data/units/overflow.arrow')
+----
+Could not convert Interval to Microsecond
