@@ -1,26 +1,10 @@
 cmake_minimum_required(VERSION 3.5)
-include(FetchContent)
 
 # Set extension name here
 set(TARGET_NAME nanoarrow)
 
 if(NOT TARGET nanoarrow::nanoarrow_ipc)
-  set(NANOARROW_IPC ON)
-  set(NANOARROW_NAMESPACE "DuckDBExt${TARGET_NAME}")
-  # nanoarrow main with IPC body compression, move to a release tag once one ships it
-  fetchcontent_declare(nanoarrow
-                       URL "https://github.com/apache/arrow-nanoarrow/archive/665794510011c07d4a6932b248608c2c02113796.zip"
-                       URL_HASH SHA256=a81178c68929c74e97cff6b02f9a9f77fc656966ad7dbc4ae858cb45496d6b6f
-  )
-  set(NANOARROW_IPC_WITH_ZSTD OFF)
-  set(NANOARROW_IPC_WITH_LZ4 OFF)
-  # DuckDB instruments only its C++ flags, so nanoarrow's C sources take the same sanitizer
-  if(ENABLE_THREAD_SANITIZER)
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=thread")
-  elseif(ENABLE_SANITIZER AND (FORCE_ASSERT OR RELEASE_SANITIZER))
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=address")
-  endif()
-  fetchcontent_makeavailable(nanoarrow)
+  message(FATAL_ERROR "duckdb_nanoarrow links the nanoarrow_ipc target the embedding build defines")
 endif()
 
 set(EXTENSION_NAME ${TARGET_NAME}_extension)
