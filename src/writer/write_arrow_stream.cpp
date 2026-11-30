@@ -239,6 +239,7 @@ struct ArrowWriteLocalState : public LocalFunctionData {
   unique_ptr<ColumnDataCollection> buffer;
   ColumnDataAppendState append_state;
   unique_ptr<ArrowAppender> appender;
+  vector<idx_t> aux_sizes;
 };
 
 unique_ptr<LocalFunctionData> ArrowWriteInitializeLocal(ExecutionContext& context,
@@ -252,6 +253,7 @@ idx_t ArrowWriteBatchRows(const ArrowWriteBindData& bind_data) {
 
 void ArrowWriteFlushAppender(ArrowWriteGlobalState& global_state,
                              ArrowWriteLocalState& local_state) {
+  local_state.aux_sizes = local_state.appender->AuxSizes();
   local_state.serializer->Serialize(*local_state.appender);
   local_state.appender.reset();
   global_state.writer->Flush(*local_state.serializer);
@@ -263,6 +265,7 @@ void ArrowWriteAppend(ArrowWriteGlobalState& global_state,
   for (idx_t offset = 0; offset < input.size();) {
     if (!local_state.appender) {
       local_state.appender = local_state.serializer->NewAppender(batch_rows);
+      local_state.appender->ReserveAux(local_state.aux_sizes);
     }
     const auto rows = MinValue<idx_t>(input.size() - offset,
                                       batch_rows - local_state.appender->RowCount());
