@@ -27,6 +27,7 @@ table = pa.table({
     "dur_ns": column([0, 90061001002003, None], pa.duration("ns")),
     "mdn": column([(0, 0, 0), (14, 2, 3000), None], pa.month_day_nano_interval()),
     "ree": pa.RunEndEncodedArray.from_arrays([2, 3], pa.array(["run", "end"])),
+    "tstz_s_valid": column([0, 1700000000, 1], pa.timestamp("s", tz="UTC")),
 })
 with ipc.new_file(HERE / "units.arrow", table.schema) as writer:
     writer.write_table(table)
